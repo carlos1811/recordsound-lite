@@ -1,0 +1,29 @@
+<resources>
+    <string name="app_name">RecordSound</string>
+    <string name="tab_record">Grabar</string>
+    <string name="tab_playback">Reproducir</string>
+    <string name="tab_settings">Ajustes</string>
+    <string name="start_recording">Iniciar grabacion</string>
+    <string name="stop_recording">Detener grabacion</string>
+    <string name="status_idle">Listo para grabar</string>
+    <string name="status_recording">Grabando...</string>
+    <string name="status_saved">Guardado: %1$s</string>
+    <string name="status_permission_denied">Permiso de microfono denegado</string>
+    <string name="record_time">Tiempo: %1$s</string>
+    <string name="record_time_default">Tiempo: 00:00</string>
+    <string name="record_size">Tamano: %1$s</string>
+    <string name="record_size_default">Tamano: 0 B</string>
+    <string name="no_recordings">Aun no hay grabaciones</string>
+    <string name="play">Play</string>
+    <string name="pause">Pausa</string>
+    <string name="stop">Stop</string>
+    <string name="delete">Eliminar</string>
+    <string name="selected_audio">Seleccionado: %1$s</string>
+    <string name="deleted_audio">Audio eliminado</string>
+    <string name="error_delete_audio">No se pudo eliminar</string>
+    <string name="error_load_audio">Error cargando audios</string>
+    <string name="settings_record_format">Formato de grabacion</string>
+    <string name="settings_sample_rate">Frecuencia de muestreo (Hz)</string>
+    <string name="settings_save">Guardar ajustes</string>
+    <string name="settings_saved">Ajustes guardados</string>
+</resources>

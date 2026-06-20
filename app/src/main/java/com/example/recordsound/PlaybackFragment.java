@@ -1,0 +1,288 @@
+package com.example.recordsound;
+
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.Environment;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.SeekBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+import androidx.core.content.ContextCompat;
+import androidx.fragment.app.Fragment;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+
+import java.io.File;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.Comparator;
+import java.util.Date;
+import java.util.Locale;
+
+public class PlaybackFragment extends Fragment {
+
+    private RecyclerView recyclerAudios;
+    private SeekBar seekBar;
+    private TextView txtCurrentTime;
+    private TextView txtTotalTime;
+    private TextView txtSelected;
+    private Button btnPlay;
+    private Button btnPause;
+    private Button btnStop;
+    private Button btnDelete;
+
+    private ExoPlayer player;
+    private final ArrayList<File> audioFiles = new ArrayList<>();
+    private AudioAdapter adapter;
+    private int selectedPosition = -1;
+    private boolean userSeeking = false;
+
+    private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable progressUpdater = new Runnable() {
+        @Override
+        public void run() {
+            if (player != null && player.getPlaybackState() != Player.STATE_IDLE) {
+                if (!userSeeking) {
+                    int pos = (int) player.getCurrentPosition();
+                    seekBar.setProgress(pos);
+                    txtCurrentTime.setText(formatTime(pos));
+                }
+                handler.postDelayed(this, 300);
+            }
+        }
+    };
+
+    public PlaybackFragment() {
+    }
+
+    @Override
+    public View onCreateView(@NonNull LayoutInflater inflater, ViewGroup container, Bundle savedInstanceState) {
+        View root = inflater.inflate(R.layout.fragment_playback, container, false);
+        recyclerAudios = root.findViewById(R.id.recyclerAudios);
+        seekBar = root.findViewById(R.id.seekBar);
+        txtCurrentTime = root.findViewById(R.id.txtCurrentTime);
+        txtTotalTime = root.findViewById(R.id.txtTotalTime);
+        txtSelected = root.findViewById(R.id.txtSelected);
+        btnPlay = root.findViewById(R.id.btnPlay);
+        btnPause = root.findViewById(R.id.btnPause);
+        btnStop = root.findViewById(R.id.btnStop);
+        btnDelete = root.findViewById(R.id.btnDelete);
+
+        recyclerAudios.setLayoutManager(new LinearLayoutManager(getActivity()));
+        adapter = new AudioAdapter();
+        recyclerAudios.setAdapter(adapter);
+
+        initPlayer();
+        setupControls();
+        return root;
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        loadAudioFiles();
+    }
+
+    private void initPlayer() {
+        if (getActivity() == null || player != null) return;
+        player = new ExoPlayer.Builder(getActivity()).build();
+        player.addListener(new Player.Listener() {
+            @Override
+            public void onPlaybackStateChanged(int playbackState) {
+                if (playbackState == Player.STATE_READY) {
+                    int duration = (int) Math.max(player.getDuration(), 0);
+                    seekBar.setMax(duration);
+                    txtTotalTime.setText("/ " + formatTime(duration));
+                    handler.post(progressUpdater);
+                } else if (playbackState == Player.STATE_ENDED) {
+                    seekBar.setProgress(seekBar.getMax());
+                }
+            }
+        });
+    }
+
+    private void setupControls() {
+        seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
+                if (fromUser && player != null) {
+                    player.seekTo(progress);
+                    txtCurrentTime.setText(formatTime(progress));
+                }
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar seekBar) {
+                userSeeking = true;
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar seekBar) {
+                userSeeking = false;
+            }
+        });
+
+        btnPlay.setOnClickListener(v -> playSelected());
+        btnPause.setOnClickListener(v -> {
+            if (player != null && player.isPlaying()) {
+                player.pause();
+            }
+        });
+        btnStop.setOnClickListener(v -> stopPlayback());
+        btnDelete.setOnClickListener(v -> deleteSelected());
+    }
+
+    private void loadAudioFiles() {
+        if (getActivity() == null) return;
+        File audioDir = new File(getActivity().getExternalFilesDir(Environment.DIRECTORY_MUSIC), "AudioRecordings");
+        audioFiles.clear();
+
+        if (audioDir.exists() && audioDir.isDirectory()) {
+            File[] files = audioDir.listFiles((dir, name) ->
+                    name.toLowerCase(Locale.getDefault()).endsWith(".m4a") ||
+                            name.toLowerCase(Locale.getDefault()).endsWith(".3gp"));
+            if (files != null) {
+                Arrays.sort(files, Comparator.comparingLong(File::lastModified).reversed());
+                String inProgressPath = RecordingSessionManager.isRecording()
+                        ? RecordingSessionManager.getCurrentFilePath()
+                        : null;
+                for (File file : files) {
+                    if (inProgressPath != null && inProgressPath.equals(file.getAbsolutePath())) {
+                        continue;
+                    }
+                    audioFiles.add(file);
+                }
+            }
+        }
+
+        if (audioFiles.isEmpty()) {
+            selectedPosition = -1;
+            txtSelected.setText(getString(R.string.no_recordings));
+        } else {
+            if (selectedPosition < 0 || selectedPosition >= audioFiles.size()) {
+                selectedPosition = 0;
+            }
+            txtSelected.setText(getString(R.string.selected_audio, audioFiles.get(selectedPosition).getName()));
+        }
+        adapter.notifyDataSetChanged();
+    }
+
+    private void playSelected() {
+        if (selectedPosition < 0 || selectedPosition >= audioFiles.size()) {
+            Toast.makeText(getActivity(), getString(R.string.no_recordings), Toast.LENGTH_SHORT).show();
+            return;
+        }
+        File selected = audioFiles.get(selectedPosition);
+        if (player == null) initPlayer();
+        if (player == null) return;
+
+        MediaItem item = MediaItem.fromUri(Uri.fromFile(selected));
+        player.setMediaItem(item);
+        player.prepare();
+        player.play();
+        txtSelected.setText(getString(R.string.selected_audio, selected.getName()));
+        Toast.makeText(getActivity(), "Reproduciendo " + selected.getName(), Toast.LENGTH_SHORT).show();
+    }
+
+    private void stopPlayback() {
+        if (player != null) {
+            player.stop();
+            seekBar.setProgress(0);
+            txtCurrentTime.setText("00:00");
+            txtTotalTime.setText("/ 00:00");
+        }
+        handler.removeCallbacks(progressUpdater);
+    }
+
+    private void deleteSelected() {
+        if (selectedPosition < 0 || selectedPosition >= audioFiles.size()) return;
+        File selected = audioFiles.get(selectedPosition);
+        boolean deletingCurrent = player != null && player.isPlaying();
+        if (deletingCurrent) {
+            stopPlayback();
+        }
+        if (selected.delete()) {
+            Toast.makeText(getActivity(), getString(R.string.deleted_audio), Toast.LENGTH_SHORT).show();
+            loadAudioFiles();
+        } else {
+            Toast.makeText(getActivity(), getString(R.string.error_delete_audio), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private String formatTime(int millis) {
+        int minutes = (millis / 1000) / 60;
+        int seconds = (millis / 1000) % 60;
+        return String.format(Locale.getDefault(), "%02d:%02d", minutes, seconds);
+    }
+
+    @Override
+    public void onPause() {
+        super.onPause();
+        if (player != null) {
+            player.pause();
+        }
+    }
+
+    @Override
+    public void onDestroyView() {
+        super.onDestroyView();
+        handler.removeCallbacks(progressUpdater);
+        if (player != null) {
+            player.release();
+            player = null;
+        }
+    }
+
+    private class AudioAdapter extends RecyclerView.Adapter<AudioAdapter.AudioViewHolder> {
+
+        @NonNull
+        @Override
+        public AudioViewHolder onCreateViewHolder(@NonNull ViewGroup parent, int viewType) {
+            View view = LayoutInflater.from(parent.getContext()).inflate(R.layout.list_item_audio, parent, false);
+            return new AudioViewHolder(view);
+        }
+
+        @Override
+        public void onBindViewHolder(@NonNull AudioViewHolder holder, int position) {
+            File file = audioFiles.get(position);
+            holder.txtFileName.setText(file.getName());
+            String date = new SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()).format(new Date(file.lastModified()));
+            holder.txtFileMeta.setText(date);
+            int bgColor = position == selectedPosition
+                    ? ContextCompat.getColor(requireContext(), android.R.color.darker_gray)
+                    : ContextCompat.getColor(requireContext(), android.R.color.transparent);
+            holder.itemView.setBackgroundColor(bgColor);
+            holder.itemView.setOnClickListener(v -> {
+                selectedPosition = holder.getBindingAdapterPosition();
+                notifyDataSetChanged();
+                txtSelected.setText(getString(R.string.selected_audio, audioFiles.get(selectedPosition).getName()));
+            });
+        }
+
+        @Override
+        public int getItemCount() {
+            return audioFiles.size();
+        }
+
+        class AudioViewHolder extends RecyclerView.ViewHolder {
+            final TextView txtFileName;
+            final TextView txtFileMeta;
+
+            AudioViewHolder(@NonNull View itemView) {
+                super(itemView);
+                txtFileName = itemView.findViewById(R.id.txtFileName);
+                txtFileMeta = itemView.findViewById(R.id.txtFileMeta);
+            }
+        }
+    }
+}
