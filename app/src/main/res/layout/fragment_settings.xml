@@ -30,6 +30,33 @@
         android:layout_height="wrap_content"
         android:layout_marginTop="8dp" />
 
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="@string/settings_noise_reduction"
+        android:textStyle="bold" />
+
+    <Switch
+        android:id="@+id/switchNoiseReduction"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="@string/settings_noise_reduction_hint" />
+
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="20dp"
+        android:text="@string/settings_eq_label"
+        android:textStyle="bold" />
+
+    <Spinner
+        android:id="@+id/spinnerEqPreset"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" />
+
     <Button
         android:id="@+id/btnSaveSettings"
         android:layout_width="match_parent"

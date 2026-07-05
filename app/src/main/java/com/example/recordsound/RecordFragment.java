@@ -15,7 +15,6 @@ import android.widget.Button;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import java.io.IOException;
 import java.util.Locale;
 
 public class RecordFragment extends Fragment {
@@ -107,22 +106,17 @@ public class RecordFragment extends Fragment {
     private void startRecording() {
         String selectedFormat = RecordingSettings.getFormat(requireContext());
         int selectedSampleRate = RecordingSettings.getSampleRate(requireContext());
-        try {
-            RecordingSessionManager.start(requireContext(), selectedFormat, selectedSampleRate);
-            btnRecord.setText(getString(R.string.stop_recording));
-            txtStatus.setText(getString(R.string.status_recording));
-            txtSize.setText(getString(R.string.record_size, formatBytes(0)));
-            timerHandler.post(timerRunnable);
-        } catch (IOException e) {
-            e.printStackTrace();
-            txtStatus.setText(getString(R.string.status_idle));
-            Toast.makeText(getActivity(), "Error al iniciar la grabacion", Toast.LENGTH_SHORT).show();
-        }
+        boolean noiseReductionEnabled = RecordingSettings.isNoiseReductionEnabled(requireContext());
+        RecordingService.startRecording(requireContext(), selectedFormat, selectedSampleRate, noiseReductionEnabled);
+        btnRecord.setText(getString(R.string.stop_recording));
+        txtStatus.setText(getString(R.string.status_recording));
+        txtSize.setText(getString(R.string.record_size, formatBytes(0)));
+        timerHandler.post(timerRunnable);
     }
 
     private void stopRecording() {
         timerHandler.removeCallbacks(timerRunnable);
-        RecordingSessionManager.stop();
+        RecordingService.stopRecording(requireContext());
         btnRecord.setText(getString(R.string.start_recording));
         txtTimer.setText(getString(R.string.record_time_default));
         txtSize.setText(getString(R.string.record_size_default));

@@ -3,6 +3,7 @@ package com.example.recordsound;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Environment;
+import android.media.audiofx.Equalizer;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
@@ -42,10 +43,12 @@ public class PlaybackFragment extends Fragment {
     private Button btnDelete;
 
     private ExoPlayer player;
+    private Equalizer equalizer;
     private final ArrayList<File> audioFiles = new ArrayList<>();
     private AudioAdapter adapter;
     private int selectedPosition = -1;
     private boolean userSeeking = false;
+    private String loadedFilePath;
 
     private final android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Runnable progressUpdater = new Runnable() {
@@ -103,6 +106,7 @@ public class PlaybackFragment extends Fragment {
                     int duration = (int) Math.max(player.getDuration(), 0);
                     seekBar.setMax(duration);
                     txtTotalTime.setText("/ " + formatTime(duration));
+                    applyEqualizer();
                     handler.post(progressUpdater);
                 } else if (playbackState == Player.STATE_ENDED) {
                     seekBar.setProgress(seekBar.getMax());
@@ -115,8 +119,10 @@ public class PlaybackFragment extends Fragment {
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override
             public void onProgressChanged(SeekBar seekBar, int progress, boolean fromUser) {
-                if (fromUser && player != null) {
-                    player.seekTo(progress);
+                if (fromUser) {
+                    if (player != null && loadedFilePath != null) {
+                        player.seekTo(progress);
+                    }
                     txtCurrentTime.setText(formatTime(progress));
                 }
             }
@@ -186,30 +192,140 @@ public class PlaybackFragment extends Fragment {
         if (player == null) initPlayer();
         if (player == null) return;
 
-        MediaItem item = MediaItem.fromUri(Uri.fromFile(selected));
-        player.setMediaItem(item);
-        player.prepare();
+        String selectedPath = selected.getAbsolutePath();
+        boolean sameLoadedFile = selectedPath.equals(loadedFilePath);
+        int targetPosition = sameLoadedFile ? seekBar.getProgress() : 0;
+
+        if (!sameLoadedFile || player.getPlaybackState() == Player.STATE_IDLE) {
+            MediaItem item = MediaItem.fromUri(Uri.fromFile(selected));
+            player.setMediaItem(item);
+            player.prepare();
+            loadedFilePath = selectedPath;
+        }
+
+        if (player.getPlaybackState() == Player.STATE_ENDED && targetPosition >= seekBar.getMax()) {
+            targetPosition = 0;
+            seekBar.setProgress(0);
+            txtCurrentTime.setText(formatTime(0));
+        }
+
+        if (targetPosition > 0) {
+            player.seekTo(targetPosition);
+        }
+
         player.play();
         txtSelected.setText(getString(R.string.selected_audio, selected.getName()));
-        Toast.makeText(getActivity(), "Reproduciendo " + selected.getName(), Toast.LENGTH_SHORT).show();
+        if (!sameLoadedFile) {
+            Toast.makeText(getActivity(), getString(R.string.playing_audio, selected.getName()), Toast.LENGTH_SHORT).show();
+        }
     }
 
     private void stopPlayback() {
         if (player != null) {
-            player.stop();
+            player.pause();
+            player.seekTo(0);
             seekBar.setProgress(0);
             txtCurrentTime.setText("00:00");
-            txtTotalTime.setText("/ 00:00");
         }
         handler.removeCallbacks(progressUpdater);
+    }
+
+    private void applyEqualizer() {
+        if (player == null || getContext() == null) {
+            return;
+        }
+
+        int preset = RecordingSettings.getPlaybackEqPreset(requireContext());
+        releaseEqualizer();
+        if (preset == RecordingSettings.EQ_PRESET_FLAT) {
+            return;
+        }
+
+        int audioSessionId = player.getAudioSessionId();
+        if (audioSessionId <= 0) {
+            return;
+        }
+
+        try {
+            equalizer = new Equalizer(0, audioSessionId);
+            equalizer.setEnabled(true);
+            if (!applyMatchingDevicePreset(equalizer, preset)) {
+                applyManualPreset(equalizer, preset);
+            }
+        } catch (RuntimeException ignored) {
+            releaseEqualizer();
+        }
+    }
+
+    private boolean applyMatchingDevicePreset(Equalizer eq, int targetPreset) {
+        short presetsCount = eq.getNumberOfPresets();
+        if (presetsCount <= 0) {
+            return false;
+        }
+        for (short i = 0; i < presetsCount; i++) {
+            String name = eq.getPresetName(i);
+            if (name == null) {
+                continue;
+            }
+            String normalized = name.toLowerCase(Locale.ROOT);
+            if (targetPreset == RecordingSettings.EQ_PRESET_CLEAR_VOICE
+                    && (normalized.contains("vocal")
+                    || normalized.contains("voice")
+                    || normalized.contains("treble"))) {
+                eq.usePreset(i);
+                return true;
+            }
+            if (targetPreset == RecordingSettings.EQ_PRESET_WARM_VOICE
+                    && (normalized.contains("bass")
+                    || normalized.contains("warm"))) {
+                eq.usePreset(i);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void applyManualPreset(Equalizer eq, int targetPreset) {
+        short[] range = eq.getBandLevelRange();
+        short minLevel = range[0];
+        short maxLevel = range[1];
+        short bands = eq.getNumberOfBands();
+        for (short band = 0; band < bands; band++) {
+            int centerHz = eq.getCenterFreq(band) / 1000;
+            int level = 0;
+            if (targetPreset == RecordingSettings.EQ_PRESET_CLEAR_VOICE) {
+                if (centerHz >= 2000) level = 400;
+                else if (centerHz >= 700) level = 250;
+                else level = -120;
+            } else if (targetPreset == RecordingSettings.EQ_PRESET_WARM_VOICE) {
+                if (centerHz <= 250) level = 350;
+                else if (centerHz <= 1000) level = 180;
+                else level = -80;
+            }
+            short clampedLevel = (short) Math.max(minLevel, Math.min(maxLevel, level));
+            eq.setBandLevel(band, clampedLevel);
+        }
+    }
+
+    private void releaseEqualizer() {
+        if (equalizer != null) {
+            equalizer.release();
+            equalizer = null;
+        }
     }
 
     private void deleteSelected() {
         if (selectedPosition < 0 || selectedPosition >= audioFiles.size()) return;
         File selected = audioFiles.get(selectedPosition);
-        boolean deletingCurrent = player != null && player.isPlaying();
+        boolean deletingCurrent = loadedFilePath != null
+                && loadedFilePath.equals(selected.getAbsolutePath());
         if (deletingCurrent) {
             stopPlayback();
+            if (player != null) {
+                player.clearMediaItems();
+            }
+            loadedFilePath = null;
+            txtTotalTime.setText("/ 00:00");
         }
         if (selected.delete()) {
             Toast.makeText(getActivity(), getString(R.string.deleted_audio), Toast.LENGTH_SHORT).show();
@@ -228,15 +344,15 @@ public class PlaybackFragment extends Fragment {
     @Override
     public void onPause() {
         super.onPause();
-        if (player != null) {
-            player.pause();
-        }
+        // No pausamos automáticamente al bloquear pantalla o salir temporalmente:
+        // la reproducción solo debe detenerse al pulsar Stop.
     }
 
     @Override
     public void onDestroyView() {
         super.onDestroyView();
         handler.removeCallbacks(progressUpdater);
+        releaseEqualizer();
         if (player != null) {
             player.release();
             player = null;

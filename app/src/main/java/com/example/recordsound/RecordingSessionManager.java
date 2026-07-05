@@ -3,6 +3,7 @@ package com.example.recordsound;
 import android.content.Context;
 import android.media.MediaRecorder;
 import android.os.Environment;
+import android.os.PowerManager;
 
 import java.io.File;
 import java.io.IOException;
@@ -16,11 +17,12 @@ public final class RecordingSessionManager {
     private static boolean recording = false;
     private static String currentFilePath;
     private static long recordingStartMs;
+    private static PowerManager.WakeLock wakeLock;
 
     private RecordingSessionManager() {
     }
 
-    public static synchronized void start(Context context, String format, int sampleRate) throws IOException {
+    public static synchronized void start(Context context, String format, int sampleRate, boolean noiseReductionEnabled) throws IOException {
         if (recording) return;
 
         File audioDir = new File(context.getExternalFilesDir(Environment.DIRECTORY_MUSIC), "AudioRecordings");
@@ -32,8 +34,33 @@ public final class RecordingSessionManager {
         File audioFile = new File(audioDir, "audio_" + timeStamp + RecordingSettings.getExtension(format));
         currentFilePath = audioFile.getAbsolutePath();
 
+        acquireWakeLock(context);
+        try {
+            int preferredAudioSource = noiseReductionEnabled
+                    ? MediaRecorder.AudioSource.VOICE_RECOGNITION
+                    : MediaRecorder.AudioSource.MIC;
+            try {
+                startRecorderWithSource(format, sampleRate, preferredAudioSource);
+            } catch (IOException | RuntimeException firstError) {
+                if (preferredAudioSource == MediaRecorder.AudioSource.MIC) {
+                    throw firstError;
+                }
+                releaseRecorder();
+                startRecorderWithSource(format, sampleRate, MediaRecorder.AudioSource.MIC);
+            }
+            recordingStartMs = System.currentTimeMillis();
+            recording = true;
+        } catch (IOException | RuntimeException e) {
+            releaseRecorder();
+            releaseWakeLock();
+            currentFilePath = null;
+            throw e;
+        }
+    }
+
+    private static void startRecorderWithSource(String format, int sampleRate, int audioSource) throws IOException {
         recorder = new MediaRecorder();
-        recorder.setAudioSource(MediaRecorder.AudioSource.MIC);
+        recorder.setAudioSource(audioSource);
         recorder.setOutputFile(currentFilePath);
 
         if (RecordingSettings.FORMAT_3GP.equals(format)) {
@@ -45,11 +72,8 @@ public final class RecordingSessionManager {
             recorder.setAudioEncodingBitRate(128000);
             recorder.setAudioSamplingRate(sampleRate);
         }
-
         recorder.prepare();
         recorder.start();
-        recordingStartMs = System.currentTimeMillis();
-        recording = true;
     }
 
     public static synchronized void stop() {
@@ -61,10 +85,8 @@ public final class RecordingSessionManager {
         } catch (RuntimeException ignored) {
             // Puede ocurrir si la grabación es demasiado corta
         } finally {
-            if (recorder != null) {
-                recorder.release();
-                recorder = null;
-            }
+            releaseRecorder();
+            releaseWakeLock();
             recording = false;
         }
     }
@@ -85,5 +107,37 @@ public final class RecordingSessionManager {
         if (currentFilePath == null) return 0L;
         File file = new File(currentFilePath);
         return file.exists() ? file.length() : 0L;
+    }
+
+    private static void releaseRecorder() {
+        if (recorder != null) {
+            recorder.release();
+            recorder = null;
+        }
+    }
+
+    private static void acquireWakeLock(Context context) {
+        if (wakeLock != null && wakeLock.isHeld()) {
+            return;
+        }
+        PowerManager powerManager = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (powerManager == null) {
+            return;
+        }
+        wakeLock = powerManager.newWakeLock(
+                PowerManager.PARTIAL_WAKE_LOCK,
+                "RecordSound:RecordingWakeLock"
+        );
+        wakeLock.setReferenceCounted(false);
+        wakeLock.acquire();
+    }
+
+    private static void releaseWakeLock() {
+        if (wakeLock != null) {
+            if (wakeLock.isHeld()) {
+                wakeLock.release();
+            }
+            wakeLock = null;
+        }
     }
 }
