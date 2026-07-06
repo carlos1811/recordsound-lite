@@ -104,10 +104,11 @@ public class RecordFragment extends Fragment {
     }
 
     private void startRecording() {
-        String selectedFormat = RecordingSettings.getFormat(requireContext());
         int selectedSampleRate = RecordingSettings.getSampleRate(requireContext());
-        boolean noiseReductionEnabled = RecordingSettings.isNoiseReductionEnabled(requireContext());
-        RecordingService.startRecording(requireContext(), selectedFormat, selectedSampleRate, noiseReductionEnabled);
+        RecordingService.startRecording(
+                requireContext(),
+                selectedSampleRate
+        );
         btnRecord.setText(getString(R.string.stop_recording));
         txtStatus.setText(getString(R.string.status_recording));
         txtSize.setText(getString(R.string.record_size, formatBytes(0)));

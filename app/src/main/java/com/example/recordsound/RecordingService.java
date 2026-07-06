@@ -22,18 +22,17 @@ public class RecordingService extends Service {
 
     public static final String ACTION_START = "com.example.recordsound.action.START_RECORDING";
     public static final String ACTION_STOP = "com.example.recordsound.action.STOP_RECORDING";
-    private static final String EXTRA_FORMAT = "extra_format";
     private static final String EXTRA_SAMPLE_RATE = "extra_sample_rate";
-    private static final String EXTRA_NOISE_REDUCTION = "extra_noise_reduction";
     private static final String CHANNEL_ID = "recording_channel";
     private static final int NOTIFICATION_ID = 1001;
 
-    public static void startRecording(Context context, String format, int sampleRate, boolean noiseReductionEnabled) {
+    public static void startRecording(
+            Context context,
+            int sampleRate
+    ) {
         Intent intent = new Intent(context, RecordingService.class);
         intent.setAction(ACTION_START);
-        intent.putExtra(EXTRA_FORMAT, format);
         intent.putExtra(EXTRA_SAMPLE_RATE, sampleRate);
-        intent.putExtra(EXTRA_NOISE_REDUCTION, noiseReductionEnabled);
         ContextCompat.startForegroundService(context, intent);
     }
 
@@ -71,15 +70,13 @@ public class RecordingService extends Service {
 
         startForegroundInternal(buildNotification(getString(R.string.notification_recording_starting)));
 
-        String format = intent.getStringExtra(EXTRA_FORMAT);
-        if (format == null) {
-            format = RecordingSettings.FORMAT_M4A;
-        }
         int sampleRate = intent.getIntExtra(EXTRA_SAMPLE_RATE, 44100);
-        boolean noiseReductionEnabled = intent.getBooleanExtra(EXTRA_NOISE_REDUCTION, true);
 
         try {
-            RecordingSessionManager.start(getApplicationContext(), format, sampleRate, noiseReductionEnabled);
+            RecordingSessionManager.start(
+                    getApplicationContext(),
+                    sampleRate
+            );
             Notification recordingNotification = buildNotification(getString(R.string.status_recording));
             NotificationManager manager = getSystemService(NotificationManager.class);
             if (manager != null) {

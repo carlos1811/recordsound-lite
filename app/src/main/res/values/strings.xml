@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">RecordSound</string>
+    <string name="app_name">Record Sound Lite</string>
     <string name="tab_record">Record</string>
     <string name="tab_playback">Playback</string>
     <string name="tab_settings">Settings</string>
@@ -22,19 +22,12 @@
     <string name="deleted_audio">Audio deleted</string>
     <string name="error_delete_audio">Could not delete audio</string>
     <string name="error_load_audio">Error loading audio files</string>
-    <string name="settings_record_format">Recording format</string>
     <string name="settings_sample_rate">Sample rate (Hz)</string>
-    <string name="settings_noise_reduction">Noise reduction while recording</string>
-    <string name="settings_noise_reduction_hint">Use voice optimized microphone source</string>
-    <string name="settings_eq_label">Equalizer preset (playback)</string>
-    <string name="settings_eq_flat">Flat (no EQ)</string>
-    <string name="settings_eq_clear_voice">Clear voice</string>
-    <string name="settings_eq_warm_voice">Warm voice</string>
     <string name="settings_save">Save settings</string>
     <string name="settings_saved">Settings saved</string>
     <string name="playing_audio">Playing: %1$s</string>
     <string name="error_start_recording">Could not start recording</string>
-    <string name="notification_recording_title">RecordSound</string>
+    <string name="notification_recording_title">Record Sound Lite</string>
     <string name="notification_recording_starting">Starting recording...</string>
     <string name="notification_recording_channel_name">Recording</string>
     <string name="notification_recording_channel_description">Persistent recording notification</string>
